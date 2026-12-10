@@ -42,7 +42,7 @@ services:
   # A postgres DB used to store data by the API server microservice.
   mythical-database:
   mythical-database:
-    image: postgres:18.4
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     restart: always
     environment:
       POSTGRES_PASSWORD: "mythical"

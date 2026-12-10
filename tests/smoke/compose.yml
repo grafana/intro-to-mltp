@@ -69,7 +69,7 @@ services:
   k6:
     profiles: ["load"]
   smoke:
-    image: node:22-alpine
+    image: node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
     profiles: ["test"]
     working_dir: /tests
     volumes:
