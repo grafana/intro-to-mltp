@@ -1,5 +1,5 @@
 # Build stage
-FROM node:26.12.0-alpine3.24 AS build
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS build
 
 # Accept build arguments (only keep API URL for build-time configuration)
 ARG REACT_APP_API_URL
@@ -22,7 +22,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM nginx:1.31.7-alpine3.24
+FROM nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # Copy custom nginx config
 COPY nginx.conf /etc/nginx/nginx.conf
