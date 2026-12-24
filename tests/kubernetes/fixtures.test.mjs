@@ -35,7 +35,11 @@ test('test overrides keep replicas, PVC, pod attributes, and source objects inta
   for (const [name, value] of Object.entries({ TRACING_COLLECTOR_HOST: 'alloy', PROFILE_COLLECTOR_HOST: 'alloy', PROFILE_COLLECTOR_PORT: '4040', ALWAYS_SUCCEED: 'true' })) {
     assert(container.env.some(env => env.name === name && env.value === value));
   }
-  assert.equal(result[3].spec.template.spec.containers[0].image, 'mythical-queue:upstream');
+  for (const name of ['mythical-queue', 'mythical-database']) {
+    const registry = result.find(item => item.metadata.name === name).spec.template.spec.containers[0];
+    assert.equal(registry.image, `${name}:upstream`);
+    assert.equal(registry.imagePullPolicy, 'IfNotPresent');
+  }
   assert.deepEqual(result[4].spec.template.spec.volumes, copy[4].spec.template.spec.volumes);
   assert.deepEqual(result[5], copy[5]);
 });
@@ -112,6 +116,7 @@ test('support fixtures reuse Compose images, commands, and environment rather th
   for (const name of BACKENDS) {
     const container = result.find(item => item.kind === 'Deployment' && item.metadata.name === name).spec.template.spec.containers[0];
     assert.equal(container.image, services[name].image);
+    assert.equal(container.imagePullPolicy, 'IfNotPresent');
     assert.deepEqual(container.args, services[name].command);
     assert.deepEqual(container.env, [{ name: 'FROM_COMPOSE', value: 'true' }]);
   }
@@ -121,9 +126,12 @@ test('support fixtures reuse Compose images, commands, and environment rather th
   assert.equal(role.metadata.namespace, 'default');
   assert.deepEqual(role.rules, [{ apiGroups: [''], resources: ['pods'], verbs: ['get', 'list', 'watch'] }]);
   assert(!result.some(item => item.kind === 'ClusterRole' || item.kind === 'ClusterRoleBinding'));
-  assert.equal(result.find(item => item.kind === 'Deployment' && item.metadata.name === 'mythical-frontend').spec.template.spec.containers[0].image, images['mythical-frontend']);
+  const frontend = result.find(item => item.kind === 'Deployment' && item.metadata.name === 'mythical-frontend').spec.template.spec.containers[0];
+  assert.equal(frontend.image, images['mythical-frontend']);
+  assert.equal(frontend.imagePullPolicy, 'Never');
   assert(result.some(item => item.kind === 'Service' && item.metadata.name === 'mythical-recorder'));
   assert(result.some(item => item.kind === 'ConfigMap' && item.data['check.mjs'] === 'source test'));
+  await assert.rejects(supportResources({ compose: { services }, images: {}, root, scripts: {} }), /Missing local application image: mythical-frontend/);
 });
 
 for (const mode of ['seed', 'verify']) {
@@ -146,13 +154,14 @@ for (const mode of ['seed', 'verify']) {
   });
 }
 
-test('check jobs are bounded, do not retry failures, and only use locally loaded images', () => {
+test('check jobs are bounded, do not retry failures, and can pull their registry image', () => {
   const job = checkJob('test', 'node:test', 'verify', 'unique_fixture');
   assert.equal(job.spec.backoffLimit, 0);
   assert.equal(job.spec.activeDeadlineSeconds, 660);
   const pod = job.spec.template.spec;
   assert.equal(pod.restartPolicy, 'Never');
-  assert.equal(pod.containers[0].imagePullPolicy, 'Never');
+  assert.equal(pod.containers[0].image, 'node:test');
+  assert.equal(pod.containers[0].imagePullPolicy, 'IfNotPresent');
   assert.deepEqual(pod.containers[0].command.slice(0, 3), ['node', '--input-type=module', '-e']);
   assert(pod.containers[0].command[3].includes("await persistence(process.argv[1]"));
   assert.equal(pod.containers[0].command[4], 'verify');

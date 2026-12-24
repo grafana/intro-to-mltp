@@ -76,8 +76,9 @@ export function configureApplications(resources, images) {
     const containers = resource.spec.template.spec.containers;
     assert.equal(containers.length, 1, `Expected one container in ${name}`);
     const container = containers[0];
-    container.imagePullPolicy = 'Never';
-    if (APPLICATIONS.includes(name)) {
+    const local = APPLICATIONS.includes(name);
+    container.imagePullPolicy = local ? 'Never' : 'IfNotPresent';
+    if (local) {
       assert(images[name], `Missing local application image: ${name}`);
       container.image = images[name];
       const overrides = {
@@ -139,8 +140,11 @@ export async function supportResources({ compose, images, root, scripts }) {
       volumes.push(config.volume);
       mounts.push(config.mount);
     }
+    const local = name === 'mythical-frontend';
+    const image = local ? images[name] : source.image;
+    assert(image, `Missing ${local ? 'local application' : 'Compose'} image: ${name}`);
     const container = {
-      name, image: images[name] ?? source.image, imagePullPolicy: 'Never',
+      name, image, imagePullPolicy: local ? 'Never' : 'IfNotPresent',
       ...(source.command ? { args: source.command } : {}),
       env: Object.entries(source.environment ?? {}).map(([name, value]) => ({ name, value: String(value) })),
       volumeMounts: mounts,
@@ -172,7 +176,7 @@ export function checkJob(name, image, mode = 'smoke', fixture = '', replicas = 3
         spec: {
           restartPolicy: 'Never',
           containers: [{
-            name: 'check', image, imagePullPolicy: 'Never',
+            name: 'check', image, imagePullPolicy: 'IfNotPresent',
             // ConfigMap files are symlinks. Import explicitly instead of relying on a main-module path check.
             command: ['node', '--input-type=module', '-e', mode === 'smoke'
               ? "import { check } from '/tests/kubernetes/check.mjs'; await check();"

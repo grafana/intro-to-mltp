@@ -131,31 +131,26 @@ test('successful Kubernetes runner never uses the active kubeconfig or existing 
   assert(calls.some(({ args }) => args.includes('restart') && args.includes('deployment/mythical-database')));
 });
 
-test('runner imports an archive for the kind node platform, not the whole image index', async t => {
+test('runner imports only local images for the kind node platform', async t => {
   const platform = 'linux/arm64';
   const { result, calls, artifacts } = await exercise(t, { platform });
   assert.equal(result, 0);
-  const pulls = calls.filter(({ args }) => args[0] === 'docker' && args[1] === 'pull');
-  assert(pulls.length > 0);
-  assert(pulls.every(({ args }) => args[2] === '--platform' && args[3] === platform));
+  assert(!has(calls, 'docker', 'pull'));
   const save = calls.find(({ args }) => args[0] === 'docker' && args[1] === 'image' && args[2] === 'save');
   const cluster = save.options.env.COMPOSE_PROJECT_NAME;
   const archive = save.args[6];
   assert.deepEqual(save.args.slice(3, 6), ['--platform', platform, '--output']);
   assert(!archive.startsWith(`${artifacts}/`));
-  assert.deepEqual(save.args.slice(7), [
-    ...['server', 'requester', 'recorder', 'frontend'].map(name => `${cluster}-${name}:smoke`),
-    ...pulls.map(({ args }) => args.at(-1)),
-  ]);
+  assert.deepEqual(save.args.slice(7), ['server', 'requester', 'recorder', 'frontend'].map(name => `${cluster}-${name}:smoke`));
   const load = calls.find(({ args }) => args[0] === 'kind' && args[1] === 'load');
   assert.deepEqual(load.args, ['kind', 'load', 'image-archive', '--name', cluster, archive]);
 });
 
-test('runner refuses unsupported node platforms before pulling or saving images', async t => {
+test('runner refuses unsupported node platforms before exporting images', async t => {
   const { result, calls, errors } = await exercise(t, { platform: 'linux/ppc64le' });
   assert.equal(result, 1);
   assert(errors.some(message => message.includes('Unsupported kind node platform: linux/ppc64le')));
-  assert(!has(calls, 'docker', 'pull'));
+  assert(!calls.some(({ args }) => args[0] === 'docker' && args[1] === 'image' && args[2] === 'save'));
   assert(!has(calls, 'kind', 'load'));
   assert(has(calls, 'kind', 'delete'));
 });

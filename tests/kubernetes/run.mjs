@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { command, requireComposeVersion } from '../smoke/run.mjs';
-import { APPLICATIONS, BACKENDS, assertSamePvc, checkJob, configureApplications, list, parseResources, supportResources } from './fixtures.mjs';
+import { APPLICATIONS, assertSamePvc, checkJob, configureApplications, list, parseResources, supportResources } from './fixtures.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const NODE_IMAGE = 'kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5';
@@ -108,22 +108,14 @@ export async function run({
       'kubernetes-check.mjs': await readFile(resolve(ROOT, 'tests/kubernetes/check.mjs'), 'utf8'),
     };
     const support = await fixtures({ compose: composeConfig, images, root: ROOT, scripts });
-    const pull = [...new Set([
-      ...BACKENDS.map(name => composeConfig.services[name].image),
-      ...application.filter(item => item.kind === 'Deployment' && ['mythical-database', 'mythical-queue'].includes(item.metadata.name))
-        .map(item => item.spec.template.spec.containers[0].image),
-      composeConfig.services.smoke.image,
-    ])];
     const platform = (await work([...kubectl, 'get', 'node', `${cluster}-control-plane`, '-o',
       'jsonpath={.status.nodeInfo.operatingSystem}/{.status.nodeInfo.architecture}'], 30000, true)).trim();
     assert.match(platform, /^linux\/(amd64|arm64)$/, `Unsupported kind node platform: ${platform}`);
-    for (const image of pull) await work(['docker', 'pull', '--platform', platform, image], 180000);
-    // Docker's containerd store can keep index entries for platforms it did not pull.
-    // Export only the node platform so kind can import every entry in the archive.
+    // Load only images built from the checkout. The kind node pulls registry images itself.
     const archiveDir = await mkdtemp(resolve(tmpdir(), 'mltp-kind-images-'));
     try {
       const archive = resolve(archiveDir, 'images.tar');
-      await work(['docker', 'image', 'save', '--platform', platform, '--output', archive, ...Object.values(images), ...pull], 600000);
+      await work(['docker', 'image', 'save', '--platform', platform, '--output', archive, ...Object.values(images)], 600000);
       await work(['kind', 'load', 'image-archive', '--name', cluster, archive], 600000);
     } finally {
       try { await rm(archiveDir, { recursive: true, force: true }); }
