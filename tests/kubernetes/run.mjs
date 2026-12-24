@@ -1,7 +1,8 @@
 // Run repository manifests in a disposable kind cluster, never the active context.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -113,8 +114,21 @@ export async function run({
         .map(item => item.spec.template.spec.containers[0].image),
       composeConfig.services.smoke.image,
     ])];
-    for (const image of pull) await work(['docker', 'pull', image], 180000);
-    await work(['kind', 'load', 'docker-image', '--name', cluster, ...Object.values(images), ...pull], 600000);
+    const platform = (await work([...kubectl, 'get', 'node', `${cluster}-control-plane`, '-o',
+      'jsonpath={.status.nodeInfo.operatingSystem}/{.status.nodeInfo.architecture}'], 30000, true)).trim();
+    assert.match(platform, /^linux\/(amd64|arm64)$/, `Unsupported kind node platform: ${platform}`);
+    for (const image of pull) await work(['docker', 'pull', '--platform', platform, image], 180000);
+    // Docker's containerd store can keep index entries for platforms it did not pull.
+    // Export only the node platform so kind can import every entry in the archive.
+    const archiveDir = await mkdtemp(resolve(tmpdir(), 'mltp-kind-images-'));
+    try {
+      const archive = resolve(archiveDir, 'images.tar');
+      await work(['docker', 'image', 'save', '--platform', platform, '--output', archive, ...Object.values(images), ...pull], 600000);
+      await work(['kind', 'load', 'image-archive', '--name', cluster, archive], 600000);
+    } finally {
+      try { await rm(archiveDir, { recursive: true, force: true }); }
+      catch (error) { console.error(`Could not remove image archive directory ${archiveDir}: ${error.message}`); result ||= 1; }
+    }
     const manifest = resolve(artifacts, 'resources.json');
     await writeFile(manifest, JSON.stringify(list([...application, ...support]), null, 2));
     await work([...kubectl, 'apply', '-f', manifest], 60000);
@@ -151,7 +165,6 @@ export async function run({
     result = controller.signal.aborted ? 130 : 1;
   } finally {
     if (clusterReady) {
-      await mkdir(resolve(artifacts, 'pods'), { recursive: true });
       for (const [filename, args] of [
         ['resources-final.json', ['get', 'deployments,pods,services,pvc,jobs', '-o', 'json']],
         ['events.log', ['get', 'events', '--sort-by=.metadata.creationTimestamp']],
@@ -160,6 +173,7 @@ export async function run({
         catch (error) { console.error(`Could not collect ${filename}: ${error.message}`); }
       }
       try {
+        await mkdir(resolve(artifacts, 'pods'), { recursive: true });
         const pods = JSON.parse(await cleanup([...kubectl, 'get', 'pods', '-o', 'json'], 30000, true));
         for (const pod of pods.items) {
           for (const container of pod.spec.containers) {
@@ -171,7 +185,7 @@ export async function run({
             }
           }
         }
-      } catch (error) { console.error(`Could not enumerate pods: ${error.message}`); }
+      } catch (error) { console.error(`Could not collect pod diagnostics: ${error.message}`); }
     }
     if (createAttempted) {
       try { await cleanup(['kind', 'export', 'logs', resolve(artifacts, 'kind'), '--name', cluster], 120000); }

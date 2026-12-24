@@ -520,7 +520,7 @@ This test covers the default local Alloy stack only. It does not cover the Cloud
 
 The Kubernetes test deploys the application manifests from [`k8s/mythical`](k8s/mythical) into a disposable [kind](https://kind.sigs.k8s.io/docs/user/quick-start/) cluster. It builds the four application images from your checkout and loads them into that cluster. It does not publish images or use your active `kubectl` context.
 
-You need Docker, Docker Compose 2.24.0 or newer, Node.js 22 or newer, kind 0.33.0, and kubectl for Kubernetes 1.37. The test pins a Kubernetes 1.37.0 node image by digest. Run this command from the repository root:
+You need Docker Engine 28.0 or newer, Docker Compose 2.24.0 or newer, Node.js 22 or newer, kind 0.33.0, and kubectl for Kubernetes 1.37. The test pins a Kubernetes 1.37.0 node image by digest. It uses `docker image save --platform` to load only the images for the kind node's platform. Run this command from the repository root:
 
 ```bash
 node tests/kubernetes/run.mjs
