@@ -1,5 +1,5 @@
 # Multistage build - allows for smaller final images post Python build
-FROM node:26.12.0-alpine3.24 AS builder
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS builder
 ARG SERVICE
 
 WORKDIR /usr/src/app
@@ -22,7 +22,7 @@ RUN npm ci --omit=dev \
     && rm -rf /tmp/*
 
 # Create a slimmer image using the built node_modules
-FROM node:26.12.0-alpine3.24
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 ARG SERVICE
 
 WORKDIR /usr/src/app
