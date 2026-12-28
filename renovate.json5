@@ -13,6 +13,10 @@
 
   "assigneesFromCodeOwners": true,
 
+  "kubernetes": {
+    "managerFilePatterns": ["k8s/mythical/**/*.yaml"],
+  },
+
   "packageRules": [
     {
       "matchFileNames": ["source/mythical-beasts-frontend/**"],
