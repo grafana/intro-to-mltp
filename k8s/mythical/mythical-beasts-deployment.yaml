@@ -47,7 +47,7 @@ spec:
               fieldPath: status.podIP
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: ip=$(POD_IP)
-        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-requester-latest
+        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-requester-latest@sha256:4a2d6f6ede56c76f6f31b8781c4d68fabf6ffff6bcfd58e3518ce72a0bdcc1fb
         imagePullPolicy: Always
         name: mythical-requester
         resources: {}
@@ -105,7 +105,7 @@ spec:
               fieldPath: status.podIP
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: ip=$(POD_IP)
-        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-server-latest
+        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-server-latest@sha256:59c2e32ec6bba338937121dbf960d051fb859828fffbcf264174c1e0ead60b73
         imagePullPolicy: Always
         name: mythical-server
         ports:
@@ -164,7 +164,7 @@ spec:
               fieldPath: status.podIP
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: ip=$(POD_IP)
-        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-recorder-latest
+        image: ghcr.io/grafana/intro-to-mltp:mythical-beasts-recorder-latest@sha256:b50e242227b82aaff629f9391635a6f4f17a39274ed3cc0733d706906fe8b4c5
         imagePullPolicy: Always
         name: mythical-recorder
         resources: {}
