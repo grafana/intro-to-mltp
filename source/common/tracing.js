@@ -5,50 +5,43 @@
 module.exports = (context, serviceName) => {
   // Include all OpenTelemetry dependencies for tracing
   const api = require("@opentelemetry/api");
-  const { NodeTracerProvider } = require("@opentelemetry/sdk-trace-node");
-  const { SimpleSpanProcessor } = require("@opentelemetry/sdk-trace-base");
+  const { AsyncLocalStorageContextManager } = require('@opentelemetry/context-async-hooks');
+  const { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } = require('@opentelemetry/core');
+  const { SimpleSpanProcessor, TracerProvider } = require('@opentelemetry/sdk-trace');
   const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-grpc');
-  const { detectResources, resourceFromAttributes } = require('@opentelemetry/resources');
-  const { SEMRESATTRS_SERVICE_NAME } = require('@opentelemetry/semantic-conventions');
+  const { resourceFromAttributes } = require('@opentelemetry/resources');
+  const { ATTR_SERVICE_NAME } = require('@opentelemetry/semantic-conventions');
   const { registerInstrumentations } = require('@opentelemetry/instrumentation');
   const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node');
 
   return async () => {
-    let W3CTraceContextPropagator;
-    if (context === 'requester') {
-      W3CTraceContextPropagator = require("@opentelemetry/core").W3CTraceContextPropagator;
-    }
-
-    // Detect resources and then merge with the service name
-    const detected = await detectResources();
-    const resources = resourceFromAttributes({
-      [SEMRESATTRS_SERVICE_NAME]: serviceName,
-    }).merge(detected);
+    const resource = resourceFromAttributes({
+      [ATTR_SERVICE_NAME]: serviceName,
+    });
 
     // Export via OTLP gRPC
     const exporter = new OTLPTraceExporter({
       url: `${process.env.TRACING_COLLECTOR_HOST}:${process.env.TRACING_COLLECTOR_PORT}`
     });
 
-
-    // Use simple span processor (for production code without memory pressure, you should probably use Batch)
-    const processor = new SimpleSpanProcessor(exporter);
-
-    // Create a tracer provider
-    const provider = new NodeTracerProvider({
-      resource: resources,
-      spanProcessors: [processor],
+    const provider = new TracerProvider({
+      resource,
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
     });
-    provider.register();
+    const traceContext = new W3CTraceContextPropagator();
+    api.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+    api.propagation.setGlobalPropagator(new CompositePropagator({
+      propagators: [traceContext, new W3CBaggagePropagator()],
+    }));
+    api.trace.setGlobalTracerProvider(provider);
 
     // Create a new header for propagation from a given span
     let createPropagationHeader;
     if (context === 'requester') {
-      const propagator = new W3CTraceContextPropagator();
       createPropagationHeader = (span) => {
-        let carrier = {};
+        const carrier = {};
         // Inject the current trace context into the carrier object
-        propagator.inject(
+        traceContext.inject(
             api.trace.setSpanContext(api.ROOT_CONTEXT, span.spanContext()),
             carrier,
             api.defaultTextMapSetter

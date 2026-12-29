@@ -82,6 +82,26 @@ test('server trace passes', async () => { await fixture([trace('mythical-server'
 test('OTLP resourceSpans trace passes', async () => {
   await fixture([{ resourceSpans: trace('mythical-server').batches }]).checks.checkTrace('123');
 });
+
+test('requester propagation searches for a downstream server HTTP span in the test window', async () => {
+  const { checks, calls } = fixture([{ traces: [{ traceID: 'a'.repeat(32) }] }]);
+  await checks.checkRequesterPropagation(1000);
+  const url = new URL(calls[0][0]);
+  assert.equal(url.origin + url.pathname, 'http://tempo:3200/api/search');
+  assert.equal(url.searchParams.get('q'),
+    '{ resource.service.name = "mythical-requester" && span:name = "requester" && span:kind = client }'
+    + ' >> { resource.service.name = "mythical-server" && span:kind = server'
+    + ' && (span.http.request.method != nil || span.http.method != nil) }');
+  assert.equal(url.searchParams.get('start'), '1');
+  assert.equal(url.searchParams.get('end'), '2');
+  assert.equal(url.searchParams.get('limit'), '1');
+});
+
+test('requester propagation fails if Tempo finds no matching trace ID', async () => {
+  for (const data of [{}, { traces: [] }, { traces: [{}] }]) {
+    await assert.rejects(fixture([data]).checks.checkRequesterPropagation(1000), /no server HTTP span descended/);
+  }
+});
 for (const data of [{ series: [{ labels: [{ name: 'service_name', value: 'mythical-server' }] }] },
   { series: [{ points: [{ value: 0 }] }] }, { series: [] }]) {
   test('empty, metadata-only or zero profile fails', async () => {
