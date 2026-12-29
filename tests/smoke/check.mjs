@@ -175,6 +175,18 @@ export function createChecks({ http = request, now = Date.now, newId = id, log =
     assert(result.traces?.length, `Tempo has no traces from ${service}`);
   }
 
+  async function checkRequesterPropagation(start) {
+    // Require ancestry, not just both services appearing in a search or trace.
+    // Accept the stable or legacy HTTP method attribute during SDK upgrades.
+    const q = '{ resource.service.name = "mythical-requester" && span:name = "requester" && span:kind = client }'
+      + ' >> { resource.service.name = "mythical-server" && span:kind = server'
+      + ' && (span.http.request.method != nil || span.http.method != nil) }';
+    const { traces } = await getJson(withQuery('http://tempo:3200/api/search', {
+      q, start: Math.floor(start / 1000), end: Math.floor(now() / 1000), limit: 1,
+    }));
+    assert(traces?.some(trace => trace.traceID), 'Tempo found no server HTTP span descended from a requester span');
+  }
+
   async function checkProfile(service, start, base = 'http://pyroscope:4040') {
     const result = await getJson(base + '/querier.v1.QuerierService/SelectSeries', {
       method: 'POST', body: {
@@ -218,7 +230,7 @@ export function createChecks({ http = request, now = Date.now, newId = id, log =
 
   return {
     namesAt, checkSeededBeast, checkCrud, checkFrontend, checkGrafana, checkMetric,
-    checkRecording, checkLog, checkTrace, checkServiceTrace, checkProfile, checkDashboardPanel,
+    checkRecording, checkLog, checkTrace, checkServiceTrace, checkRequesterPropagation, checkProfile, checkDashboardPanel,
   };
 }
 
@@ -251,6 +263,7 @@ export async function main() {
     'Smoke log in Loki': () => checks.checkLog(traceId, start),
     'Smoke trace in Tempo': () => checks.checkTrace(traceId),
     'Frontend proxy trace in Tempo': () => checks.checkTrace(proxyTraceId),
+    'Requester to server trace propagation in Tempo': () => checks.checkRequesterPropagation(start),
     'Grafana Mimir proxy query': () => checks.checkMetric('mythical_danger_level_30s', proxy('mimir')),
     'Grafana Loki proxy query': () => checks.checkLog(traceId, start, proxy('loki')),
     'Grafana Tempo proxy query': () => checks.checkTrace(traceId, proxy('tempo')),
