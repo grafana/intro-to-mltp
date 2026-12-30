@@ -241,7 +241,7 @@ spec:
         - name: PGDATA
           value: /var/lib/postgresql/data/pgdata
         # Existing PostgreSQL 14 PVC data must be migrated before running PostgreSQL 18.
-        image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+        image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
         imagePullPolicy: Always
         name: mythical-requester
         ports:
