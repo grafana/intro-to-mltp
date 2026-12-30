@@ -514,7 +514,15 @@ To test the smoke assertions and runners without Docker or a Kubernetes cluster:
 node --test tests/smoke/*.test.mjs tests/kubernetes/*.test.mjs
 ```
 
-This test covers the default local Alloy stack only. It does not cover the Cloud or OpenTelemetry Collector variants, browser interactions or Faro telemetry, Beyla, or the k6 load script. It does not apply latency thresholds or replace unit tests for application behavior.
+To test the local OpenTelemetry Collector variant and the k6 script, run:
+
+```bash
+node tests/smoke/run.mjs --otel
+```
+
+This uses `docker-compose-otel.yml` and builds the three backend images. It checks that Tempo receives the trace from a known API request and that Mimir receives requester metrics scraped by the Collector. It then runs `k6/mythical-loadtest.js` on the same isolated stack with one virtual user and two iterations. The k6 run fails on HTTP errors or failed status checks. The test also queries Mimir for a k6 metric tagged with that run's project name.
+
+The workflow runs this variant in the separate `Collector and k6 smoke test` job. Its diagnostics include the k6 output. Neither Compose test uses Grafana Cloud credentials or applies latency thresholds. The tests do not cover the Cloud variant, browser interactions or Faro telemetry, or Beyla.
 
 ## Kubernetes smoke test
 

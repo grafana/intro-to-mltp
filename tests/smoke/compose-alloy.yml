@@ -1,0 +1,11 @@
+# Alloy-specific overrides for the existing Compose and kind smoke jobs.
+services:
+  alloy:
+    ports: !reset []
+  mythical-frontend:
+    image: ${COMPOSE_PROJECT_NAME}-frontend:smoke
+    build:
+      context: ./source/mythical-beasts-frontend
+      dockerfile: Dockerfile
+    ports: !reset []
+    restart: "no"

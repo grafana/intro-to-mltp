@@ -15,7 +15,7 @@ for (const version of ['2.23.9', 'v2.20.0', '1.29.2', '', 'unknown', '2.24']) {
   });
 }
 
-async function exercise(t, { failures = [], version = '2.24.0', partialBuild = false, interruptAt } = {}) {
+async function exercise(t, { failures = [], version = '2.24.0', partialBuild = false, interruptAt, otel = false } = {}) {
   const calls = [];
   const artifacts = await mkdtemp(join(tmpdir(), 'mltp-smoke-test-'));
   t.after(() => rm(artifacts, { recursive: true, force: true }));
@@ -26,7 +26,7 @@ async function exercise(t, { failures = [], version = '2.24.0', partialBuild = f
     calls.push({ args, options });
     const step = args.includes('version') ? 'version' :
       args.includes('build') ? 'build' : args.includes('pull') ? 'pull' :
-      args.includes('up') ? 'up' : args.includes('run') ? 'run' :
+      args.includes('up') ? 'up' : args.includes('run') ? (args.at(-1) === 'k6' ? 'k6' : 'run') :
       args.includes('down') ? 'down' : args.includes('logs') ? 'logs' :
       args[1] === 'image' ? args[2] : 'other';
     if (interruptAt === step) {
@@ -42,7 +42,7 @@ async function exercise(t, { failures = [], version = '2.24.0', partialBuild = f
     }
     return '{}';
   };
-  const result = await run({ execute, environment: { SMOKE_ARTIFACT_DIR: artifacts, COMPOSE_PROFILES: 'load' }, signals });
+  const result = await run({ execute, environment: { SMOKE_ARTIFACT_DIR: artifacts, COMPOSE_PROFILES: 'load' }, signals, otel });
   assert.equal(signals.listenerCount('SIGTERM'), 0);
   assert.equal(signals.listenerCount('SIGINT'), 0);
   return { result, calls, artifacts };
@@ -68,6 +68,38 @@ test('successful runner isolates stack and removes only its four images', async 
   assert.equal(await readFile(join(artifacts, 'compose.log'), 'utf8'), '{}');
   assert.equal(await readFile(join(artifacts, 'containers.json'), 'utf8'), '{}');
 });
+test('Collector runner uses the Collector manifest and runs k6 once after forwarding checks', async t => {
+  const { result, calls } = await exercise(t, { otel: true });
+  assert.equal(result, 0);
+  const project = calls[0].options.env.COMPOSE_PROJECT_NAME;
+  const build = calls.find(({ args }) => args.includes('build')).args;
+  assert(build.some(arg => arg.endsWith('/docker-compose-otel.yml')));
+  assert(build.some(arg => arg.endsWith('/tests/smoke/compose-otel.yml')));
+  assert.deepEqual(build.slice(-3), ['mythical-server', 'mythical-requester', 'mythical-recorder']);
+  assert(calls.find(({ args }) => args.includes('pull') && !args.includes('up')).args.includes('load'));
+  const up = calls.find(({ args }) => args.includes('up'));
+  assert(!up.args.includes('--profile'));
+  assert.equal(up.options.env.COMPOSE_PROFILES, '');
+  const runs = calls.filter(({ args }) => args.includes('run'));
+  assert.equal(runs.length, 3);
+  assert.deepEqual(runs[0].args.slice(-4), ['smoke', 'node', 'check-otel.mjs', 'collector']);
+  assert.deepEqual(runs[1].args.slice(-5), ['run', '--rm', '--no-deps', '-T', 'k6']);
+  assert.deepEqual(runs[2].args.slice(-5), ['smoke', 'node', 'check-otel.mjs', 'k6', project]);
+  const down = calls.find(({ args }) => args.includes('down'));
+  assert.deepEqual(down.args.slice(10, 14), ['--profile', 'test', '--profile', 'load']);
+  assert.deepEqual(calls.at(-1).args, ['docker', 'image', 'rm',
+    ...['server', 'requester', 'recorder'].map(service => `${project}-${service}:smoke`)]);
+});
+
+test('k6 failure skips the Mimir probe but still collects diagnostics and tears the stack down', async t => {
+  const { result, calls } = await exercise(t, { otel: true, failures: ['k6'] });
+  assert.equal(result, 1);
+  assert.equal(calls.filter(({ args }) => args.includes('run')).length, 2);
+  assert(hasStep(calls, 'logs'));
+  assert(hasStep(calls, 'down'));
+  assert.equal(calls.at(-1).args[2], 'rm');
+});
+
 for (const failure of ['run', 'up', 'pull', 'build']) {
   test(`${failure} failure cleans up any built images`, async t => {
     const { result, calls } = await exercise(t, { failures: [failure], partialBuild: failure === 'build' });
