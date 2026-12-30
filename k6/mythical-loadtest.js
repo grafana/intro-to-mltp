@@ -1,6 +1,18 @@
 import { check, sleep } from 'k6';
 import http from 'k6/http';
 
+// Smoke runs gate on the exact HTTP statuses, not on the demo's latency checks.
+export const options = __ENV.MLTP_SMOKE_RUN ? {
+    tags: { smoke_run: __ENV.MLTP_SMOKE_RUN },
+    thresholds: {
+        iterations: ['count==2'],
+        http_req_failed: ['rate==0'],
+        'checks{check:POST status was 201}': ['rate==1'],
+        'checks{check:GET status was 200}': ['rate==1'],
+        'checks{check:DELETE status was 204}': ['rate==1'],
+    },
+} : {};
+
 // This is the URL we're going to test, in this case the application server.
 const url = "http://mythical-server:4000";
 

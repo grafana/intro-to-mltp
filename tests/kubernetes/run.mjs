@@ -70,7 +70,12 @@ export async function run({
   };
   await mkdir(artifacts, { recursive: true });
   const kubectl = ['kubectl', '--kubeconfig', kubeconfig, '--context', `kind-${cluster}`, '--namespace', 'default'];
-  const compose = ['docker', 'compose', '--project-name', cluster, '-f', resolve(ROOT, 'docker-compose.yml'), '-f', resolve(ROOT, 'tests/smoke/compose.yml')];
+  const compose = [
+    'docker', 'compose', '--project-name', cluster,
+    '-f', resolve(ROOT, 'docker-compose.yml'),
+    '-f', resolve(ROOT, 'tests/smoke/compose.yml'),
+    '-f', resolve(ROOT, 'tests/smoke/compose-alloy.yml'),
+  ];
   const images = Object.fromEntries(APPLICATIONS.map(name => [name, `${cluster}-${name.replace('mythical-', '')}:smoke`]));
   console.log(`Kubernetes project: ${cluster}\nDiagnostics: ${artifacts}`);
   const controller = new AbortController();

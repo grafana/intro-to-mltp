@@ -1,8 +1,6 @@
-# Merge with docker-compose.yml. Requires Docker Compose 2.24.0 or newer.
+# Shared by the Alloy and Collector smoke stacks. Requires Docker Compose 2.24.0 or newer.
 # Use repository images/configuration, but build the application under unique tags.
 services:
-  alloy:
-    ports: !reset []
   grafana:
     ports: !reset []
   mythical-queue:
@@ -50,13 +48,6 @@ services:
         SERVICE: mythical-beasts-recorder
     ports: !reset []
     restart: "no"
-  mythical-frontend:
-    image: ${COMPOSE_PROJECT_NAME}-frontend:smoke
-    build:
-      context: ./source/mythical-beasts-frontend
-      dockerfile: Dockerfile
-    ports: !reset []
-    restart: "no"
   tempo:
     ports: !reset []
   loki:
@@ -65,7 +56,7 @@ services:
     ports: !reset []
   pyroscope:
     ports: !reset []
-  # The requester supplies background traffic. Do not run the hour-long k6 demo.
+  # Never start the hour-long k6 demo as part of bringing up the stack.
   k6:
     profiles: ["load"]
   smoke:

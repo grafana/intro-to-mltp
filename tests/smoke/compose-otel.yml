@@ -1,0 +1,11 @@
+# Collector-specific overrides. Keep the configured OTLP and remote-write destinations.
+services:
+  opentelemetry-collector:
+    ports: !reset []
+  k6:
+    restart: "no"
+    environment:
+      K6_DURATION: "30s"
+      K6_ITERATIONS: "2"
+      K6_VUS: "1"
+      MLTP_SMOKE_RUN: ${COMPOSE_PROJECT_NAME}
